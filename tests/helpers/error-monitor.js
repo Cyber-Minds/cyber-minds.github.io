@@ -21,6 +21,10 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
   {
     pattern: /intentional getter error/i,
     reason: 'Deliberate error triggered by analytics safety tests.'
+  },
+  {
+    pattern: /No available adapters/i,
+    reason: 'Analytics adapter configuration is optional in local test environment.'
   }
 ];
 
@@ -73,7 +77,18 @@ function attachErrorMonitor(page) {
     }
   });
 
-  // 3. Capture failed same-origin requests (status >= 400)
+  // 3. Capture failed network requests (net::ERR_FAILED and connection drops)
+  page.on('requestfailed', (request) => {
+    const url = request.url();
+    if (url.includes('localhost') || url.includes('127.0.0.1') || url.startsWith('file:') || !url.startsWith('http')) {
+      const isAllowed = ALLOWED_REQUEST_EXCEPTIONS.some((ex) => ex.urlPattern.test(url));
+      if (!isAllowed) {
+        failedRequests.push(`${url} (Request Failed: ${request.failure()?.errorText || 'ERR_FAILED'})`);
+      }
+    }
+  });
+
+  // 4. Capture failed same-origin responses (status >= 400)
   page.on('response', (response) => {
     const url = response.url();
     const status = response.status();
