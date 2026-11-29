@@ -10,6 +10,7 @@ const mockState = {
   inputBuffer: '',
   files: {},
 };
+const CURL_PROXY_URL = 'https://egeuysal.com/api/terminal-curl';
 let pythonWorker;
 let pythonRequestId = 0;
 const pendingPythonRuns = new Map();
@@ -185,6 +186,62 @@ async function runPythonCommand(args) {
   }
 }
 
+function runJavaScript(code) {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.sandbox.add('allow-scripts');
+    frame.src = new URL('javascript-sandbox.html', window.location.href);
+
+    function cleanup() {
+      window.clearTimeout(timeout);
+      window.removeEventListener('message', receiveResult);
+      frame.remove();
+    }
+
+    function receiveResult(event) {
+      if (event.source !== frame.contentWindow || event.origin !== 'null') return;
+      if (event.data?.type === 'javascript-ready') {
+        frame.contentWindow.postMessage(code, '*');
+      } else if (event.data?.type === 'javascript-result') {
+        cleanup();
+        resolve(event.data);
+      }
+    }
+
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('JavaScript runtime timed out'));
+    }, 7000);
+    window.addEventListener('message', receiveResult);
+    document.body.append(frame);
+  });
+}
+
+async function runNodeCommand(args) {
+  const [filePath] = args;
+  if (args.length !== 1 || !filePath.endsWith('.js')) {
+    mockWriteLine('usage: node <workspace file.js>');
+    return;
+  }
+  if (!hasMockFile(filePath)) {
+    mockWriteLine(`node: can't open file '${filePath}': No such file or directory`);
+    return;
+  }
+
+  try {
+    const editorCode = window.getMockNodeCode?.(filePath);
+    const code = typeof editorCode === 'string' ? editorCode : getMockFile(filePath);
+    const { output, error } = await runJavaScript(code);
+    // eslint-disable-next-line no-control-regex
+    const controlCharacters = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+    if (output) mockWrite(output.replace(controlCharacters, '').replace(/\n/g, '\r\n'));
+    if (error) mockWriteLine(`JavaScript error: ${error.replace(controlCharacters, '')}`);
+  } catch (error) {
+    mockWriteLine(`JavaScript error: ${error.message}`);
+  }
+}
+
 // Keep the shell deliberately small and data-only: no browser command can run
 // arbitrary host commands, open sockets, or access files outside this virtual
 // workspace.
@@ -236,7 +293,7 @@ function getCurlHelp() {
     ' -o, --output FILE  Save response body to a workspace file',
     ' -s, --silent     Suppress error details',
     ' -h, --help       Display this help',
-    'Supports HTTP and HTTPS URLs allowed by the browser.',
+    'Supports public HTTP and HTTPS sites via the terminal proxy.',
   ].join('\n');
 }
 
@@ -310,7 +367,7 @@ async function runCurl(args) {
     return;
   }
 
-  const rawUrl = /^[a-z][a-z\d+.-]*:/i.test(options.url)
+  const rawUrl = /^[a-z][a-z\d+.-]*:\/\//i.test(options.url)
     ? options.url
     : `https://${options.url}`;
   let url;
@@ -327,14 +384,21 @@ async function runCurl(args) {
   if (runLessonServiceCurl(url, options)) return;
 
   try {
-    const response = await fetch(url, {
-      method: options.head ? 'HEAD' : 'GET',
+    const response = await fetch(CURL_PROXY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ url: url.href, method: options.head ? 'HEAD' : 'GET' }),
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
-      redirect: 'follow',
     });
     const headers = formatCurlHeaders(response);
-    const body = options.head ? '' : await readCurlBody(response);
+    let body = options.head ? '' : await readCurlBody(response);
+    if (
+      response.headers.get('x-terminal-output-truncated') === 'true' &&
+      !body.includes('[curl: output truncated at 128 KiB]')
+    ) {
+      body += '\n[curl: output truncated at 128 KiB]\n';
+    }
     const output = [options.includeHeaders || options.head ? headers : '', body]
       .filter(Boolean)
       .join('\n');
@@ -348,8 +412,10 @@ async function runCurl(args) {
     if (!response.ok && !options.silent) {
       mockWriteLine(`curl: (22) The requested URL returned error: ${response.status}`);
     }
-  } catch (error) {
-    mockWriteLine(`curl: (6) Could not retrieve ${url.host}: ${error.message}`);
+  } catch {
+    mockWriteLine(
+      `curl: (6) Could not retrieve ${url.host}: terminal proxy unavailable; try again later.`
+    );
   }
 }
 
@@ -437,6 +503,11 @@ async function runMockCommand(command) {
     return;
   }
 
+  if (needsRemoteRuntime(trimmed)) {
+    await runRemoteCommand(trimmed);
+    return;
+  }
+
   const pipelineOutput = runMockPipeline(trimmed);
   if (pipelineOutput !== null) {
     if (pipelineOutput) mockWrite(`${pipelineOutput.replace(/\n/g, '\r\n')}\r\n`);
@@ -449,13 +520,17 @@ async function runMockCommand(command) {
   }
 
   if (trimmed === 'help') {
-    mockWriteLine('Available commands: pwd, whoami, ls, cat, touch, echo, grep, awk, sort, uniq, wc, ss, curl, python3, clear');
+    mockWriteLine('Available commands: pwd, whoami, ls, cat, touch, echo, grep, awk, sort, uniq, wc, ss, curl, python3, node, java, javac, go, npm, npx, clear');
     return;
   }
 
   const [commandName, ...commandArgs] = splitMockArgs(trimmed);
   if (commandName === 'python3' || commandName === 'python') {
     await runPythonCommand(commandArgs);
+    return;
+  }
+  if (commandName === 'node') {
+    await runNodeCommand(commandArgs);
     return;
   }
 

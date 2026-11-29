@@ -33,6 +33,15 @@ test.beforeEach(async ({ page }) => {
   await stubTerminalCdn(page);
 });
 
+/** Point the terminal's build sandbox meta tag at a stubbed local runtime. */
+async function useBuildSandbox(page, url = 'http://127.0.0.1:9999') {
+  await page.addInitScript((runtimeUrl) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelector('meta[name="terminal-runtime-url"]').content = runtimeUrl;
+    });
+  }, url);
+}
+
 /** Wait for the terminal to report "Ready" in the status bar. */
 async function waitForMockReady(page) {
   await expect(page.locator('#statusText')).toHaveText('Ready', {
@@ -708,6 +717,7 @@ test.describe('Legacy quiz progress', () => {
 
     await page.locator('label[for="q1-VS"]').first().click();
     await page.locator('label[for="q2-ignore"]').first().click();
+    await page.locator('label[for="q3-a3-radio"]').first().click();
     await page.locator('label[for="q4-phishing"]').first().click();
     await page.getByRole('button', { name: /submit quiz/i }).click();
     await expect(page.locator('#result')).toContainText('/4');
@@ -753,15 +763,165 @@ test.describe('Mock terminal', () => {
     await expect(page.locator('#terminal')).toContainText('x-powered-by: PHP/7.4.3');
   });
 
-  test('Run Code does not print canned output for a missing runtime', async ({
+  test('curl reads public pages through the terminal proxy', async ({
     page,
   }) => {
+    await page.route('https://egeuysal.com/api/terminal-curl*', (route) => {
+      const { url: target } = JSON.parse(route.request().postData());
+      const targetUrl = new URL(target);
+      if (targetUrl.hostname === 'cors-enabled.test' && !targetUrl.port) {
+        return route.fulfill({
+          status: 200,
+          headers: {
+            'access-control-allow-origin': 'http://127.0.0.1:3939',
+            'content-type': 'text/plain',
+          },
+          body: 'public page body',
+        });
+      }
+      if (targetUrl.hostname === 'cors-enabled.test' && targetUrl.port === '8443') {
+        return route.fulfill({
+          status: 200,
+          headers: {
+            'access-control-allow-origin': 'http://127.0.0.1:3939',
+            'content-type': 'text/plain',
+          },
+          body: 'custom port response',
+        });
+      }
+      return route.abort();
+    });
     await page.goto('/HTML/terminal/index.html?challenge=web-recon');
     await waitForMockReady(page);
+
+    await page.evaluate(() => handleMockTerminalInput('curl cors-enabled.test\r'));
+    await expect(page.locator('#terminal')).toContainText('public page body');
+    await page.evaluate(() => handleMockTerminalInput('curl cors-enabled.test:8443\r'));
+    await expect(page.locator('#terminal')).toContainText('custom port response');
+    await page.evaluate(() => handleMockTerminalInput('curl cors-blocked.test\r'));
+    await expect(page.locator('#terminal')).toContainText(
+      'terminal proxy unavailable; try again later'
+    );
+  });
+
+  test('java, go and npm say so when no build sandbox is configured', async ({ page }) => {
+    await useBuildSandbox(page, '');
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => handleMockTerminalInput('javac Hello.java\r'));
+    await expect(page.locator('#terminal')).toContainText('build sandbox is not configured');
+    await expect(page.locator('#terminal')).not.toContainText('command not found');
+  });
+
+  test('java, go and npm run in the build sandbox and sync files back', async ({ page }) => {
+    const calls = [];
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      const body = JSON.parse(route.request().postData());
+      calls.push(body);
+      return route.fulfill({
+        status: 200,
+        headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          output: body.command.startsWith('go ') ? 'hi go\n' : 'hi java\n',
+          exitCode: 0,
+          timedOut: false,
+          files: { 'go.mod': 'module hello\n' },
+          deleted: [],
+        }),
+      });
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+
+    await page.evaluate(() => handleMockTerminalInput('javac Hello.java && java Hello\r'));
+    await expect(page.locator('#terminal')).toContainText('hi java');
+    await page.evaluate(() => handleMockTerminalInput('go run hello.go\r'));
+    await expect(page.locator('#terminal')).toContainText('hi go');
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0].command).toBe('javac Hello.java && java Hello');
+    expect(calls[0].sessionId).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    expect(calls[0].sessionId).toBe(calls[1].sessionId);
+    expect(Object.keys(calls[0].files)).toContain('Hello.java');
+    expect(await page.evaluate(() => getMockFile('go.mod'))).toBe('module hello\n');
+
+    // Single-file node stays in the browser until packages are installed.
+    await page.evaluate(() => setMockFile('local.js', 'console.log("local node")'));
+    await page.evaluate(() => handleMockTerminalInput('node local.js\r'));
+    await expect(page.locator('#terminal')).toContainText('local node');
+    expect(calls).toHaveLength(2);
+  });
+
+  test('build sandbox errors are shown without crashing the shell', async ({ page }) => {
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => route.fulfill({
+      status: 429,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ error: 'too many commands, slow down' }),
+    }));
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => handleMockTerminalInput('npm install\r'));
+    await expect(page.locator('#terminal')).toContainText('build sandbox error: too many commands');
+    await page.evaluate(() => handleMockTerminalInput('pwd\r'));
+    await expect(page.locator('#terminal')).toContainText('/workspace');
+  });
+
+  test('node runs workspace JavaScript from the shell and editor', async ({ page }) => {
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    const terminalOutput = page.locator('#terminal');
+    await page.evaluate(() => handleMockTerminalInput('node hello.js\r'));
+    await expect(terminalOutput).toContainText('Status: 200');
+    await expect(terminalOutput).toContainText('"x-powered-by":"PHP/7.4.3"');
+
+    await page.getByRole('tab', { name: 'hello.js', exact: true }).click();
+    await page.evaluate(() => {
+      window.__cybermindsMonacoEditor.setValue('console.log("Result", 6 * 7);');
+    });
     await page.locator('#runBtn').click();
-    await expect(page.locator('#terminal')).toContainText('node: command not found');
-    await expect(page.locator('#terminal')).not.toContainText('CyberMinds terminal ready');
-    await expect(page.locator('#terminal')).not.toContainText(/\[mock\]|simulated/i);
+    await expect(terminalOutput).toContainText(
+      'cyberminds@workspace:/workspace$ node hello.js'
+    );
+    await expect(terminalOutput).not.toContainText('$ $ node hello.js');
+    await expect(terminalOutput).toContainText('Result 42');
+  });
+
+  test('node isolates workspace JavaScript and stops a stuck script', async ({ page }) => {
+    let networkRequests = 0;
+    await page.route('https://sandbox-check.test/**', async (route) => {
+      networkRequests += 1;
+      await route.abort();
+    });
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.getByRole('tab', { name: 'hello.js', exact: true }).click();
+    await page.evaluate(() => {
+      window.__cybermindsMonacoEditor.setValue(`
+        console.log('DOM and storage', typeof document, typeof localStorage);
+        try { indexedDB.open('sandbox-check'); } catch (error) {
+          console.log('IndexedDB', error.name);
+        }
+        try { await fetch('https://sandbox-check.test/'); } catch (error) {
+          console.log('Request blocked', error.name);
+        }
+      `);
+    });
+    const terminalOutput = page.locator('#terminal');
+    await page.locator('#runBtn').click();
+    await expect(terminalOutput).toContainText('DOM and storage undefined undefined');
+    await expect(terminalOutput).toContainText('IndexedDB SecurityError');
+    await expect(terminalOutput).toContainText('Request blocked TypeError');
+    expect(networkRequests).toBe(0);
+
+    await page.evaluate(() => {
+      window.__cybermindsMonacoEditor.setValue('while (true) {}');
+    });
+    await page.locator('#runBtn').click();
+    await expect(terminalOutput).toContainText('JavaScript exceeded the 5 second time limit');
+    await page.evaluate(() => handleMockTerminalInput('whoami\r'));
+    await expect(terminalOutput).toContainText(/whoami\s+cyberminds/);
   });
 
   test('Python Run Code executes against the workspace files', async ({ page }) => {
