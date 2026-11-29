@@ -40,7 +40,7 @@ function attachErrorMonitor(page) {
 
   // 2. Capture console error logs
   page.on('console', (msg) => {
-    if (msg.type() === 'error') {
+    if (msg.type() === 'error' || msg.type() === 'warning') {
       const text = msg.text();
       const isAllowed = ALLOWED_CONSOLE_EXCEPTIONS.some((ex) => ex.pattern.test(text));
       if (!isAllowed) {
