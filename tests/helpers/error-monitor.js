@@ -5,6 +5,18 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
   {
     pattern: /favicon\.ico/i,
     reason: 'Missing favicon in test runner environment is non-critical.'
+  },
+  {
+    pattern: /compute-pressure is not allowed in this document/i,
+    reason: 'Browser policy blocks compute-pressure in local test environment.'
+  },
+  {
+    pattern: /upgrade-insecure-requests is ignored when delivered in a report-only policy/i,
+    reason: 'Benign CSP report-only directive warning.'
+  },
+  {
+    pattern: /Content-Security-Policy-Report-Only/i,
+    reason: 'Report-only CSP policy messages are non-fatal.'
   }
 ];
 
