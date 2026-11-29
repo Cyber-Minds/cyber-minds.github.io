@@ -29,6 +29,10 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
   {
     pattern: /ERR_FAILED/i,
     reason: 'Expected network edge state failure in proxy/terminal tests.'
+  },
+  {
+    pattern: /status of 429|Too Many Requests/i,
+    reason: 'Expected rate-limit error handled gracefully by build sandbox error tests.'
   }
 ];
 
