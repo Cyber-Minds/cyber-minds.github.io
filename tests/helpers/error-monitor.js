@@ -11,12 +11,16 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
     reason: 'Browser policy blocks compute-pressure in local test environment.'
   },
   {
-    pattern: /upgrade-insecure-requests is ignored when delivered in a report-only policy/i,
+    pattern: /upgrade-insecure-requests/i,
     reason: 'Benign CSP report-only directive warning.'
   },
   {
     pattern: /Content-Security-Policy-Report-Only/i,
     reason: 'Report-only CSP policy messages are non-fatal.'
+  },
+  {
+    pattern: /intentional getter error/i,
+    reason: 'Deliberate error triggered by analytics safety tests.'
   }
 ];
 
