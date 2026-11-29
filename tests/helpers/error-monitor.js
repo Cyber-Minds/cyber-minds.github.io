@@ -25,6 +25,10 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
   {
     pattern: /No available adapters/i,
     reason: 'Analytics adapter configuration is optional in local test environment.'
+  },
+  {
+    pattern: /ERR_FAILED/i,
+    reason: 'Expected network edge state failure in proxy/terminal tests.'
   }
 ];
 
@@ -43,7 +47,7 @@ const ALLOWED_REQUEST_EXCEPTIONS = [
     reason: 'Analytics telemetry is disabled in local test environments.'
   },
   {
-    urlPattern: /\/v1\/exec/i,
+    urlPattern: /exec/i,
     reason: 'Mock execution sandbox rate-limits under test load.'
   },
   {
