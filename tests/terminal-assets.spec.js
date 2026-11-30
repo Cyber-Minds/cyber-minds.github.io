@@ -18,7 +18,7 @@
  *    starts. It is gated because a CDN hiccup must not fail an unrelated pull
  *    request; the weekly workflow and the dependency-update procedure run it.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base-test');
 const fs = require('node:fs');
 const path = require('node:path');
 

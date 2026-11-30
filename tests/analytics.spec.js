@@ -10,7 +10,7 @@
  *   - Unit-level tests call trackEvent directly via page.evaluate.
  *   - Emission tests navigate to real pages and wait for events to appear.
  */
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./base-test');
 
 const UMAMI_CAPTURE_STUB = `
 window.__capturedAnalyticsEvents = [];

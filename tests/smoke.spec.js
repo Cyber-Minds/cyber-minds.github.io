@@ -15,7 +15,18 @@
  *   6. Challenge panel populates once the editor (Monaco CDN) has loaded.
  *   7. Completing a mock challenge updates the progress chip and shows a toast.
  */
-const { test, expect } = require('@playwright/test');
+
+
+
+const { test, expect } = require('./base-test');
+
+test('Course page runs with automatic error monitoring', async ({ page }) => {
+  await page.goto('/HTML/Courses and Activities/Course 11/Introductioncourse11.html');
+  await expect(page.locator('.page-title')).toBeVisible();
+  
+});
+
+
 const fs = require('node:fs');
 const path = require('node:path');
 const originAllowlist = JSON.parse(
@@ -37,7 +48,8 @@ test.beforeEach(async ({ page }) => {
 async function useBuildSandbox(page, url = 'http://127.0.0.1:9999') {
   await page.addInitScript((runtimeUrl) => {
     document.addEventListener('DOMContentLoaded', () => {
-      document.querySelector('meta[name="terminal-runtime-url"]').content = runtimeUrl;
+      const meta = document.querySelector('meta[name="terminal-runtime-url"]');
+      if (meta) meta.content = runtimeUrl;
     });
   }, url);
 }
