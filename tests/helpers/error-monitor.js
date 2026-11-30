@@ -37,12 +37,7 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
 ];
 
 // Allowed page-level error patterns (e.g. transient DOM timing races)
-const ALLOWED_PAGE_EXCEPTIONS = [
-  {
-    pattern: /Cannot set properties of null \(setting 'content'\)/i,
-    reason: 'Transient DOM timing race during terminal initialization in test.'
-  }
-];
+const ALLOWED_PAGE_EXCEPTIONS = [];
 
 // Allowed request failures (same-origin responses) with documented reasons
 const ALLOWED_REQUEST_EXCEPTIONS = [
@@ -51,11 +46,11 @@ const ALLOWED_REQUEST_EXCEPTIONS = [
     reason: 'Analytics telemetry is disabled in local test environments.'
   },
   {
-    urlPattern: /exec/i,
+    urlPattern: /\/v1\/exec$/,
     reason: 'Mock execution sandbox rate-limits under test load.'
   },
   {
-    urlPattern: /proxy/i,
+    urlPattern: /\/proxy(?:[/?]|$)/,
     reason: 'Terminal proxy test intentionally validates network edge states.'
   }
 ];

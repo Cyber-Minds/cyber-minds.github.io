@@ -48,7 +48,8 @@ test.beforeEach(async ({ page }) => {
 async function useBuildSandbox(page, url = 'http://127.0.0.1:9999') {
   await page.addInitScript((runtimeUrl) => {
     document.addEventListener('DOMContentLoaded', () => {
-      document.querySelector('meta[name="terminal-runtime-url"]').content = runtimeUrl;
+      const meta = document.querySelector('meta[name="terminal-runtime-url"]');
+      if (meta) meta.content = runtimeUrl;
     });
   }, url);
 }
