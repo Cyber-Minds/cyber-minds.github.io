@@ -45,6 +45,9 @@ jobs:
       - name: Check published course navigation
         run: npm run qa:course-navigation
 
+      - name: Check shared scripts across lesson pages
+        run: node scripts/check-shared-scripts.js
+
       - name: Check changed HTML
         env:
           QA_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
