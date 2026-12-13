@@ -9,7 +9,8 @@
     },
     "Course 2/CybersecurityforIndividualscourse2.html": {
       "mobile-320": [
-        "embed-fit"
+        "embed-fit",
+        "overflow:iframe"
       ]
     },
     "Course 3/AttacksQuizcourse3.html": {
