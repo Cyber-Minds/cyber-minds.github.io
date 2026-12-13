@@ -7,29 +7,9 @@
         "overflow:iframe"
       ]
     },
-    "Course 2/CybersecurityforCompanycourse2.html": {
-      "mobile-320": [
-        "lesson-controls",
-        "overflow:div.right-side_rectangle"
-      ]
-    },
     "Course 2/CybersecurityforIndividualscourse2.html": {
       "mobile-320": [
-        "embed-fit",
-        "lesson-controls",
-        "overflow:div.right-side_rectangle"
-      ]
-    },
-    "Course 2/Introductioncourse2.html": {
-      "mobile-320": [
-        "lesson-controls",
-        "overflow:div.right-side_rectangle"
-      ]
-    },
-    "Course 2/MandatoryPolicies.html": {
-      "mobile-320": [
-        "lesson-controls",
-        "overflow:div.right-side_rectangle"
+        "embed-fit"
       ]
     },
     "Course 3/AttacksQuizcourse3.html": {
