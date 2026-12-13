@@ -51,6 +51,8 @@ function loadChallenge(challengeId, updateUrl = true) {
   document.getElementById('challengeObjective').textContent =
     challenge.objective;
 
+  renderChallengeCourse(challenge);
+
   const stepList = document.getElementById('challengeSteps');
   stepList.innerHTML = '';
   challenge.steps.forEach((step) => {
@@ -116,7 +118,125 @@ function loadChallenge(challengeId, updateUrl = true) {
   ensureChallengeWorkspace(challenge);
 }
 
+/** Shows the course a challenge links to, or hides the line when none. */
+function renderChallengeCourse(challenge) {
+  const line = document.getElementById('challengeCourse');
+  const link = document.getElementById('challengeCourseLink');
+  if (!line || !link) return;
+  if (!challenge.course) {
+    line.hidden = true;
+    return;
+  }
+  link.textContent = challenge.course.title;
+  link.href = encodeURI(challenge.course.href);
+  line.hidden = false;
+}
+
+const patchFileRequests = {};
+
+/** Fetches a patch challenge's starter files as [name, content] pairs. */
+function fetchPatchFiles(challenge) {
+  const { dir, files } = challenge.patch;
+  if (!patchFileRequests[dir]) {
+    patchFileRequests[dir] = Promise.all(files.map(async (name) => {
+      const url = new URL(`../../challenges/${dir}/${name}`, window.location.href);
+      const response = await fetch(url, { cache: 'no-cache' });
+      if (!response.ok) {
+        throw new Error(`could not load ${name} (status ${response.status})`);
+      }
+      return [name, await response.text()];
+    })).catch((error) => {
+      delete patchFileRequests[dir];
+      throw error;
+    });
+  }
+  return patchFileRequests[dir];
+}
+
+/**
+ * A bash script that writes the starter files into /workspace/<dir>. Without
+ * overwrite, files the learner already has are left alone.
+ */
+function buildPatchSetupScript(dir, entries, overwrite) {
+  const lines = [`mkdir -p /workspace/${dir}`];
+  entries.forEach(([name, content]) => {
+    let delimiter = 'CM_PATCH_EOF';
+    while (content.includes(delimiter)) delimiter += '_';
+    const target = shellQuote(`/workspace/${dir}/${name}`);
+    const body = content.endsWith('\n') ? content.slice(0, -1) : content;
+    const write = `cat > ${target} <<'${delimiter}'\n${body}\n${delimiter}`;
+    lines.push(overwrite ? write : `[ -e ${target} ] || ${write}`);
+  });
+  return lines.join('\n');
+}
+
+function waitForMockSession(timeoutMs = 15000) {
+  const startedAt = Date.now();
+  return new Promise((resolve) => {
+    const poll = () => {
+      if (sessionId && editor) resolve(true);
+      else if (Date.now() - startedAt > timeoutMs) resolve(false);
+      else window.setTimeout(poll, 100);
+    };
+    poll();
+  });
+}
+
+/**
+ * Puts a patch challenge's files in the workspace and opens the file to fix.
+ * With reset, the learner's edits and saved drafts of those files are
+ * replaced by the starter versions.
+ */
+async function preparePatchWorkspace(challenge, { reset = false } = {}) {
+  const challengeId = activeChallengeId;
+  let entries;
+  try {
+    entries = await fetchPatchFiles(challenge);
+  } catch (error) {
+    console.warn('Patch challenge files failed to load:', error);
+    showToast('Could not load the challenge files. Reload the page to try again.');
+    return false;
+  }
+  const { dir, focusFile } = challenge.patch;
+
+  if (!isMockTerminal) {
+    challenge.setupScript = buildPatchSetupScript(dir, entries, false);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(`bash -lc ${shellQuote(buildPatchSetupScript(dir, entries, reset))}\n`);
+      syncWorkspaceFiles();
+    }
+    return true;
+  }
+
+  entries.forEach(([name, content]) => {
+    const path = `${dir}/${name}`;
+    if (reset || !hasMockFile(path)) setMockFile(path, content);
+    if (reset) {
+      try {
+        localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}:${challengeId}:workspace:${path}`);
+      } catch {
+        // Storage can be blocked; the draft then simply stays.
+      }
+    }
+  });
+  if (!(await waitForMockSession()) || activeChallengeId !== challengeId) return true;
+  await syncWorkspaceFiles();
+  if (reset && activeEditorFile.kind === 'workspace' && activeEditorFile.path.startsWith(`${dir}/`)) {
+    // Point the editor somewhere else first so reopening skips the
+    // persistActiveDraft() that would save the old edits again.
+    activeEditorFile = {
+      kind: 'template', lang: currentLang, filename: templateFilenames[currentLang], path: '',
+    };
+  }
+  await openWorkspaceFile(`${dir}/${focusFile}`);
+  return true;
+}
+
 function ensureChallengeWorkspace(challenge) {
+  if (challenge && challenge.patch) {
+    preparePatchWorkspace(challenge);
+    return;
+  }
   if (!challenge || !challenge.setupScript) {
     return;
   }
@@ -259,6 +379,15 @@ function applyChallengeStarter(userTriggered = false) {
     return;
   }
 
+  if (challenge.patch && userTriggered) {
+    currentLang = challenge.starterLang;
+    codeSamples[currentLang] = challenge.starterCode;
+    preparePatchWorkspace(challenge, { reset: true }).then((loaded) => {
+      if (loaded) showToast('Starter files restored');
+    });
+    return;
+  }
+
   currentLang = challenge.starterLang;
   codeSamples[currentLang] = challenge.starterCode;
 
@@ -314,6 +443,11 @@ function checkChallengeSolution() {
       'validationAnnouncement',
       'No checker is configured for this challenge.'
     );
+    return;
+  }
+
+  if (isMockTerminal && challenge.patch) {
+    runPatchCheck(challenge);
     return;
   }
 
@@ -431,38 +565,7 @@ function checkChallengeSolution() {
     const passed = !!checksByChallenge[activeChallengeId];
 
     mockWriteLine(`--- Checking ${challenge.title} ---`);
-    if (passed) {
-      announceStatus(
-        'validationAnnouncement',
-        `Checker result: passed for ${challenge.title}.`
-      );
-      completedChallenges[activeChallengeId] = {
-        passed: true,
-        passedAt: new Date().toISOString(),
-      };
-      saveProgress();
-      renderChallengeNav();
-      mockWriteLine('PASS: challenge checks passed.');
-      const nextChallengeId = getNextChallengeId(activeChallengeId);
-      if (nextChallengeId) {
-        mockWriteLine(
-          `Moving to next challenge: ${challengeCatalog[nextChallengeId].title}`
-        );
-        loadChallenge(nextChallengeId);
-        applyChallengeStarter(true);
-        showToast('Challenge completed. Moved to next.');
-      } else {
-        renderProgressTimeline();
-        showToast('All challenges completed.');
-      }
-      return;
-    }
-
-    mockWriteLine('FAIL: challenge checks did not pass yet.');
-    announceStatus(
-      'validationAnnouncement',
-      `Checker result: not passed for ${challenge.title}.`
-    );
+    recordMockCheckResult(challenge, passed);
     return;
   }
 
@@ -488,6 +591,80 @@ function checkChallengeSolution() {
   ws.send(`bash -lc ${shellQuote(challenge.checkScript)}\n`);
   ws.send(`printf '%s:%s\\n' '${resultMarker}' \"$?\"\n`);
   ws.send(`printf '%s\\n' '${endMarker}'\n`);
+}
+
+/** Records a browser-terminal check result: progress, announcement, next step. */
+function recordMockCheckResult(challenge, passed) {
+  if (passed) {
+    announceStatus(
+      'validationAnnouncement',
+      `Checker result: passed for ${challenge.title}.`
+    );
+    completedChallenges[activeChallengeId] = {
+      passed: true,
+      passedAt: new Date().toISOString(),
+    };
+    saveProgress();
+    renderChallengeNav();
+    mockWriteLine('PASS: challenge checks passed.');
+    const nextChallengeId = getNextChallengeId(activeChallengeId);
+    if (nextChallengeId) {
+      mockWriteLine(
+        `Moving to next challenge: ${challengeCatalog[nextChallengeId].title}`
+      );
+      loadChallenge(nextChallengeId);
+      // A fix-the-flaw challenge loads its own files; resetting them here
+      // would throw away edits from an earlier visit.
+      if (!challengeCatalog[nextChallengeId].patch) applyChallengeStarter(true);
+      showToast('Challenge completed. Moved to next.');
+    } else {
+      renderProgressTimeline();
+      showToast('All challenges completed.');
+    }
+    return;
+  }
+
+  mockWriteLine('FAIL: challenge checks did not pass yet.');
+  announceStatus(
+    'validationAnnouncement',
+    `Checker result: not passed for ${challenge.title}.`
+  );
+}
+
+/**
+ * Runs a patch challenge's tests in the build sandbox and records the result.
+ * The check runs as a shell command, so the prompt waits and Ctrl+C works.
+ */
+async function runPatchCheck(challenge) {
+  if (commandRunning) {
+    showToast('Wait for the running command to finish');
+    return;
+  }
+  if (activeEditorFile.kind === 'workspace' && editor) {
+    // The tests read files from the workspace, so save the open editor first.
+    setMockFile(activeEditorFile.path, editor.getValue());
+  }
+  const command = `cd ${challenge.patch.dir} && ${challenge.patch.testCommand}`;
+  commandRunning = true;
+  mockState.inputBuffer = '';
+  mockWrite('\r\n');
+  mockWriteLine(`--- Checking ${challenge.title} ---`);
+  mockWriteLine(`$ ${command}`);
+  try {
+    const result = await runRemoteCommand(command);
+    if (!result) {
+      announceStatus(
+        'validationAnnouncement',
+        `Checker could not run the tests for ${challenge.title}.`
+      );
+      return;
+    }
+    recordMockCheckResult(challenge, result.exitCode === 0 && !result.timedOut);
+  } catch (error) {
+    mockWriteLine(`Command error: ${error.message}`);
+  } finally {
+    finishMockCommand();
+  }
 }
 
 /**
@@ -563,7 +740,9 @@ function handleCheckOutput(chunk) {
         `echo "Moving to next challenge: ${challengeCatalog[nextChallengeId].title}"\n`
       );
       loadChallenge(nextChallengeId);
-      applyChallengeStarter(true);
+      // A fix-the-flaw challenge loads its own files; resetting them here
+      // would throw away edits from an earlier visit.
+      if (!challengeCatalog[nextChallengeId].patch) applyChallengeStarter(true);
       showToast('Challenge completed. Moved to next.');
     } else {
       renderProgressTimeline();

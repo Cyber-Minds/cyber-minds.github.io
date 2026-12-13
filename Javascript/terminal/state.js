@@ -446,6 +446,35 @@ const phishingCheckScript = [
   'CM_PHISH_CHECK',
 ].join('\n');
 
+/**
+ * Defensive "fix the flaw" challenges. Each ships a small vulnerable program
+ * and its tests in challenges/<id>/. The learner patches the code and the
+ * checker runs the tests in the build sandbox (or the real terminal).
+ *
+ * The tests travel with the learner's workspace, so they can be read or
+ * edited. A pass is for practice only: never use it as proof for a grade or
+ * certificate.
+ */
+function definePatchChallenge(id, {
+  files, focusFile, testCommand, ...challenge
+}) {
+  const languageComment = challenge.starterLang === 'python' ? '#' : '//';
+  return {
+    ...challenge,
+    patch: {
+      dir: id, files, focusFile, testCommand,
+    },
+    firstCommand: `cd ${id} && ${testCommand}`,
+    checkScript: `cd /workspace/${id} && ${testCommand}`,
+    starterCode: [
+      `${languageComment} ${challenge.title}`,
+      `${languageComment} The code to fix is in ${id}/${focusFile}. Open it from the file tabs.`,
+      `${languageComment} Run the tests from the terminal: cd ${id} && ${testCommand}`,
+      '',
+    ].join('\n'),
+  };
+}
+
 const challengeCatalog = {
   'linux-basics': {
     title: 'Linux Basics Warmup',
@@ -775,6 +804,93 @@ const challengeCatalog = {
       "print('policy.json written')",
     ].join('\n'),
   },
+
+  'patch-sql-injection': definePatchChallenge('patch-sql-injection', {
+    title: 'Fix the Flaw: SQL Injection',
+    difficulty: 'Intermediate',
+    description:
+      'A help desk search box pastes the typed username into its SQL query, so a quote in the input rewrites the query. Patch the Java code so input is always treated as data.',
+    objective:
+      'Change UserSearch.findEmails to use a prepared statement with a ? parameter, so every test in UserSearchTest passes, including the security tests.',
+    steps: [
+      'Open patch-sql-injection/UserSearch.java and read findEmails.',
+      'Run the tests once to watch the security tests fail: cd patch-sql-injection && javac -d .cache/classes *.java && java -cp .cache/classes UserSearchTest',
+      'Rewrite the query with a ? parameter using db.prepare(...), fill it with setString(1, username), then call execute().',
+      'Run the tests again until every line says PASS.',
+      'Click Check Solution to validate.',
+    ],
+    hints: [
+      'Read the failing test names first. A username such as o\'brien breaks the query too, which tells you the problem is how the text is built, not which characters people type.',
+      'Escaping quotes by hand is the fragile fix. MiniDb.java documents a second way to run SQL in which the query text never contains the input at all.',
+      'Keep the SQL as one fixed string with a ? where the username goes. prepare() parses that text once; setString() supplies the value afterwards, so it can only ever be data.',
+    ],
+    course: {
+      title: 'Course 3: SQL Injection',
+      href: '../Courses and Activities/Course 3/SQLInjectionActivitycourse3.html',
+    },
+    files: ['UserSearch.java', 'MiniDb.java', 'UserSearchTest.java'],
+    focusFile: 'UserSearch.java',
+    testCommand: 'javac -d .cache/classes *.java && java -cp .cache/classes UserSearchTest',
+    starterLang: 'java',
+  }),
+
+  'patch-path-traversal': definePatchChallenge('patch-path-traversal', {
+    title: 'Fix the Flaw: Path Traversal',
+    difficulty: 'Intermediate',
+    description:
+      'A Go notes service joins the requested name onto its notes folder, so names with ../ read files from anywhere. Patch it so reads stay inside the folder.',
+    objective:
+      'Change ReadNote in notes.go so it refuses any name that resolves outside baseDir, and make every test in notes_test.go pass.',
+    steps: [
+      'Open patch-path-traversal/notes.go and read ReadNote.',
+      'Run the tests once to watch the TestSecurity tests fail: cd patch-path-traversal && go test ./...',
+      'Work out the full path the name resolves to, then refuse it when it is not inside baseDir.',
+      'Run the tests again until go test prints ok.',
+      'Click Check Solution to validate.',
+    ],
+    hints: [
+      'Searching the name for "../" is not enough on its own. Clean paths first, then decide whether the result is still inside the notes folder.',
+      'filepath.Rel(base, target) tells you how to get from the folder to the file. If that route has to start by going up a level, the file is outside.',
+      'A plain strings.HasPrefix check on the two paths lets "notes-archive" pass for "notes". Compare whole path segments, and refuse absolute names outright. On Go 1.24 and later, os.OpenRoot gives you a folder that cannot be escaped at all.',
+    ],
+    course: {
+      title: 'Course 4: Intro to Defensive Measures',
+      href: '../Courses and Activities/Course 4/Introductioncourse4.html',
+    },
+    files: ['notes.go', 'notes_test.go', 'go.mod'],
+    focusFile: 'notes.go',
+    testCommand: 'go test ./...',
+    starterLang: 'go',
+  }),
+
+  'patch-stored-xss': definePatchChallenge('patch-stored-xss', {
+    title: 'Fix the Flaw: Stored XSS',
+    difficulty: 'Intermediate',
+    description:
+      'A guestbook renders saved comments by pasting them into HTML, so a stored comment can run script in every visitor\'s browser. Patch the JavaScript to encode output.',
+    objective:
+      'Change comments.js so author, text and website are always encoded as text, only http(s) websites become links, and every test in comments.test.js passes.',
+    steps: [
+      'Open patch-stored-xss/comments.js and read renderComment.',
+      'Run the tests once to watch the security tests fail: cd patch-stored-xss && node --test --test-reporter=spec comments.test.js',
+      'Write a small function that HTML-encodes & < > " and \' and use it on every stored field you put into the HTML.',
+      'Only link the website when it parses as an http: or https: URL.',
+      'Run the tests again until every test has a check mark, then click Check Solution.',
+    ],
+    hints: [
+      'The fix belongs where the data meets the HTML, not where it is saved. Every value inside a template literal here came from a visitor.',
+      'Encode & first, or it will double-encode the entities you just produced. Quotes matter because the website sits inside an attribute.',
+      'Encoding stops a quote breaking out of href, but javascript:alert(1) contains no special characters at all. Parse the website with new URL() and check its protocol before you link it.',
+    ],
+    course: {
+      title: 'Course 4: Intro to Defensive Measures',
+      href: '../Courses and Activities/Course 4/Introductioncourse4.html',
+    },
+    files: ['comments.js', 'comments.test.js'],
+    focusFile: 'comments.js',
+    testCommand: 'node --test --test-reporter=spec comments.test.js',
+    starterLang: 'javascript',
+  }),
 };
 
 // Re-calculate order and set active challenge

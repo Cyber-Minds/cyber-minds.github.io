@@ -180,6 +180,33 @@
       "difficulty": "Intermediate",
       "objective": "Edit policy.json to allow only s3:GetObject, s3:ListBucket, logs:CreateLogStream, and logs:PutLogEvents on the exact ARNs in requirements.txt, with no wildcards or unrelated actions.",
       "lastReviewedAt": "2026-09-06"
+    },
+    {
+      "id": "ctf-patch-sql-injection",
+      "type": "ctf",
+      "status": "published",
+      "owner": "vishaan2010-dotcom",
+      "difficulty": "Intermediate",
+      "objective": "Change UserSearch.findEmails to use a prepared statement with a ? parameter so every UserSearchTest test passes, including the security tests.",
+      "lastReviewedAt": "2026-12-12"
+    },
+    {
+      "id": "ctf-patch-path-traversal",
+      "type": "ctf",
+      "status": "published",
+      "owner": "vishaan2010-dotcom",
+      "difficulty": "Intermediate",
+      "objective": "Change ReadNote in notes.go to refuse any name that resolves outside baseDir so every notes_test.go test passes.",
+      "lastReviewedAt": "2026-12-12"
+    },
+    {
+      "id": "ctf-patch-stored-xss",
+      "type": "ctf",
+      "status": "published",
+      "owner": "vishaan2010-dotcom",
+      "difficulty": "Intermediate",
+      "objective": "Change comments.js to encode author, text and website as text and link only http(s) websites so every comments.test.js test passes.",
+      "lastReviewedAt": "2026-12-12"
     }
   ]
 }
