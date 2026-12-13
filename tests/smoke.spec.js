@@ -54,6 +54,17 @@ async function useBuildSandbox(page, url = 'http://127.0.0.1:9999') {
   }, url);
 }
 
+const SANDBOX_STARTING = 'sandbox is starting, try again in a few seconds';
+
+/** A build sandbox Worker reply for page.route().fulfill(). */
+function sandboxReply(status, body) {
+  return {
+    status,
+    headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+    body: JSON.stringify({ timedOut: false, files: {}, deleted: [], ...body }),
+  };
+}
+
 /** Wait for the terminal to report "Ready" in the status bar. */
 async function waitForMockReady(page) {
   await expect(page.locator('#statusText')).toHaveText('Ready', {
@@ -878,6 +889,127 @@ test.describe('Mock terminal', () => {
     await expect(page.locator('#terminal')).toContainText('build sandbox error: too many commands');
     await page.evaluate(() => handleMockTerminalInput('pwd\r'));
     await expect(page.locator('#terminal')).toContainText('/workspace');
+  });
+
+  test('build sandbox shows a running indicator with elapsed time', async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    await page.route('http://127.0.0.1:9999/v1/exec', async (route) => {
+      await released;
+      await route.fulfill(sandboxReply(200, { output: 'compiled\n', exitCode: 0 }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+
+    await page.evaluate(() => handleMockTerminalInput('javac Hello.java\r'));
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('Running javac... 0s');
+    await expect(terminalOutput).toContainText('Running javac... 1s', { timeout: 3_000 });
+    await expect(terminalOutput).toContainText('Ctrl+C stops waiting');
+    release();
+    await expect(terminalOutput).toContainText('compiled');
+    // The prompt comes back once the command finishes.
+    await expect(terminalOutput).toHaveText(/compiled\r?\n.*cyberminds@workspace:\/workspace\$ $/s);
+  });
+
+  test('build sandbox retries a temporary "starting" 503 without retyping', async ({ page }) => {
+    const calls = [];
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      calls.push(JSON.parse(route.request().postData()).command);
+      if (calls.length < 3) return route.fulfill(sandboxReply(503, { error: SANDBOX_STARTING }));
+      return route.fulfill(sandboxReply(200, { output: 'hi go\n', exitCode: 0 }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => { remoteRuntime.retryDelaysMs = [50, 50, 50]; });
+
+    await page.evaluate(() => handleMockTerminalInput('go run hello.go\r'));
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('hi go');
+    await expect(terminalOutput).toContainText('Sandbox is starting, retrying');
+    await expect(terminalOutput).not.toContainText('build sandbox error');
+    expect(calls).toEqual(['go run hello.go', 'go run hello.go', 'go run hello.go']);
+  });
+
+  test('build sandbox gives up on a permanent "starting" 503 with a clear message', async ({ page }) => {
+    let calls = 0;
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      calls += 1;
+      return route.fulfill(sandboxReply(503, { error: SANDBOX_STARTING }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => { remoteRuntime.retryDelaysMs = [20, 20]; });
+
+    await page.evaluate(() => handleMockTerminalInput('npm install\r'));
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('still starting after 3 tries. The command was not run.');
+    expect(calls).toBe(3);
+    await page.evaluate(() => handleMockTerminalInput('pwd\r'));
+    await expect(terminalOutput).toContainText('/workspace');
+  });
+
+  test('build sandbox never retries failures where the command may have run', async ({ page }) => {
+    let calls = 0;
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      calls += 1;
+      return route.fulfill(sandboxReply(503, { error: 'sandbox unavailable, try again' }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => { remoteRuntime.retryDelaysMs = [20, 20]; });
+
+    await page.evaluate(() => handleMockTerminalInput('npm install\r'));
+    await expect(page.locator('#terminal')).toContainText('build sandbox error: sandbox unavailable');
+    expect(calls).toBe(1);
+  });
+
+  test('Ctrl+C stops waiting for a sandbox that is still starting', async ({ page }) => {
+    let calls = 0;
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      calls += 1;
+      return route.fulfill(sandboxReply(503, { error: SANDBOX_STARTING }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+    await page.evaluate(() => { remoteRuntime.retryDelaysMs = [60_000]; });
+
+    await page.evaluate(() => handleMockTerminalInput('java Hello\r'));
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('Sandbox is starting, retrying in 60s');
+    await page.evaluate(() => handleMockTerminalInput('\u0003'));
+    await expect(terminalOutput).toContainText('Stopped waiting for the build sandbox. The command was not run.');
+    expect(calls).toBe(1);
+    await page.evaluate(() => handleMockTerminalInput('pwd\r'));
+    await expect(terminalOutput).toContainText('/workspace');
+  });
+
+  test('Ctrl+C stops waiting for a sandbox command that is running', async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    await page.route('http://127.0.0.1:9999/v1/exec', async (route) => {
+      await released;
+      await route.fulfill(sandboxReply(200, { output: 'late output\n', exitCode: 0 })).catch(() => {});
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=web-recon');
+    await waitForMockReady(page);
+
+    await page.evaluate(() => handleMockTerminalInput('go build ./...\r'));
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('Running go...');
+    await page.evaluate(() => handleMockTerminalInput('\u0003'));
+    await expect(terminalOutput).toContainText('Stopped waiting. The command may still finish in the sandbox');
+    await page.evaluate(() => handleMockTerminalInput('pwd\r'));
+    await expect(terminalOutput).toContainText('/workspace');
+    release();
+    await page.waitForTimeout(200);
+    await expect(terminalOutput).not.toContainText('late output');
   });
 
   test('node runs workspace JavaScript from the shell and editor', async ({ page }) => {
