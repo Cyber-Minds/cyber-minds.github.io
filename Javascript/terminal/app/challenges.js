@@ -380,8 +380,8 @@ function applyChallengeStarter(userTriggered = false) {
   }
 
   if (challenge.patch && userTriggered) {
-    currentLang = challenge.starterLang;
-    codeSamples[currentLang] = challenge.starterCode;
+    // loadChallenge() already set the language and template for this
+    // challenge; restoring a patch challenge only rewrites its files.
     preparePatchWorkspace(challenge, { reset: true }).then((loaded) => {
       if (loaded) showToast('Starter files restored');
     });
