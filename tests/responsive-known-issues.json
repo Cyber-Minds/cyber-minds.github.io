@@ -10,50 +10,26 @@
     "Course 2/CybersecurityforCompanycourse2.html": {
       "mobile-320": [
         "lesson-controls",
-        "navigation",
-        "overflow:div.left-side_rectangle",
         "overflow:div.right-side_rectangle"
-      ],
-      "tablet-768": [
-        "navigation",
-        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/CybersecurityforIndividualscourse2.html": {
       "mobile-320": [
         "embed-fit",
         "lesson-controls",
-        "navigation",
-        "overflow:div.left-side_rectangle",
         "overflow:div.right-side_rectangle"
-      ],
-      "tablet-768": [
-        "navigation",
-        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/Introductioncourse2.html": {
       "mobile-320": [
         "lesson-controls",
-        "navigation",
-        "overflow:div.left-side_rectangle",
         "overflow:div.right-side_rectangle"
-      ],
-      "tablet-768": [
-        "navigation",
-        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/MandatoryPolicies.html": {
       "mobile-320": [
         "lesson-controls",
-        "navigation",
-        "overflow:div.left-side_rectangle",
         "overflow:div.right-side_rectangle"
-      ],
-      "tablet-768": [
-        "navigation",
-        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 3/AttacksQuizcourse3.html": {
