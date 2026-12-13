@@ -9,83 +9,51 @@
     },
     "Course 2/CybersecurityforCompanycourse2.html": {
       "mobile-320": [
-        "horizontal-scroll",
         "lesson-controls",
         "navigation",
         "overflow:div.left-side_rectangle",
-        "overflow:div.right-side_rectangle",
-        "overflow:nav.header-buttons"
+        "overflow:div.right-side_rectangle"
       ],
       "tablet-768": [
-        "horizontal-scroll",
         "navigation",
-        "overflow:div.left-side_rectangle",
-        "overflow:nav.header-buttons"
-      ],
-      "laptop-1024": [
-        "horizontal-scroll",
-        "overflow:nav.header-buttons"
+        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/CybersecurityforIndividualscourse2.html": {
       "mobile-320": [
         "embed-fit",
-        "horizontal-scroll",
         "lesson-controls",
         "navigation",
         "overflow:div.left-side_rectangle",
-        "overflow:div.right-side_rectangle",
-        "overflow:nav.header-buttons"
+        "overflow:div.right-side_rectangle"
       ],
       "tablet-768": [
-        "horizontal-scroll",
         "navigation",
-        "overflow:div.left-side_rectangle",
-        "overflow:nav.header-buttons"
-      ],
-      "laptop-1024": [
-        "horizontal-scroll",
-        "overflow:nav.header-buttons"
+        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/Introductioncourse2.html": {
       "mobile-320": [
-        "horizontal-scroll",
         "lesson-controls",
         "navigation",
         "overflow:div.left-side_rectangle",
-        "overflow:div.right-side_rectangle",
-        "overflow:nav.header-buttons"
+        "overflow:div.right-side_rectangle"
       ],
       "tablet-768": [
-        "horizontal-scroll",
         "navigation",
-        "overflow:div.left-side_rectangle",
-        "overflow:nav.header-buttons"
-      ],
-      "laptop-1024": [
-        "horizontal-scroll",
-        "overflow:nav.header-buttons"
+        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 2/MandatoryPolicies.html": {
       "mobile-320": [
-        "horizontal-scroll",
         "lesson-controls",
         "navigation",
         "overflow:div.left-side_rectangle",
-        "overflow:div.right-side_rectangle",
-        "overflow:nav.header-buttons"
+        "overflow:div.right-side_rectangle"
       ],
       "tablet-768": [
-        "horizontal-scroll",
         "navigation",
-        "overflow:div.left-side_rectangle",
-        "overflow:nav.header-buttons"
-      ],
-      "laptop-1024": [
-        "horizontal-scroll",
-        "overflow:nav.header-buttons"
+        "overflow:div.left-side_rectangle"
       ]
     },
     "Course 3/AttacksQuizcourse3.html": {
