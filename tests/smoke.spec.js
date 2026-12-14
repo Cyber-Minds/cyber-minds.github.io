@@ -1012,6 +1012,69 @@ test.describe('Mock terminal', () => {
     await expect(terminalOutput).not.toContainText('late output');
   });
 
+  test('fix-the-flaw challenge loads its files, links its course and checks in the sandbox', async ({ page }) => {
+    const calls = [];
+    let exitCode = 1;
+    await page.route('http://127.0.0.1:9999/v1/exec', (route) => {
+      const body = JSON.parse(route.request().postData());
+      calls.push(body);
+      return route.fulfill(sandboxReply(200, {
+        output: exitCode === 0 ? 'ok all tests\n' : 'not ok security: a script tag\n',
+        exitCode,
+      }));
+    });
+    await useBuildSandbox(page);
+    await page.goto('/HTML/terminal/index.html?challenge=patch-stored-xss');
+    await waitForMockReady(page);
+
+    // The starter files land in their own folder and the file to fix opens.
+    await expect.poll(() => page.evaluate(() => activeEditorFile.path)).toBe('patch-stored-xss/comments.js');
+    expect(await page.evaluate(() => getMockFile('patch-stored-xss/comments.test.js'))).toContain("require('./comments')");
+    await expect(page.getByRole('tab', { name: 'patch-stored-xss/comments.js' })).toHaveAttribute('aria-selected', 'true');
+
+    const courseLink = page.locator('#challengeCourseLink');
+    await expect(courseLink).toBeVisible();
+    await expect(courseLink).toHaveAttribute('href', /Course%204\/Introductioncourse4\.html$/);
+
+    // A failing run is reported and leaves the challenge open.
+    await page.evaluate(() => window.__cybermindsMonacoEditor.setValue('// my unfinished fix\n'));
+    await page.locator('#checkSolutionBtn').click();
+    const terminalOutput = page.locator('#terminal');
+    await expect(terminalOutput).toContainText('FAIL: challenge checks did not pass yet.');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].command).toBe(
+      'cd patch-stored-xss && node --test --test-reporter=spec comments.test.js'
+    );
+    // The check saves the open editor before sending the workspace.
+    expect(calls[0].files['patch-stored-xss/comments.js']).toBe('// my unfinished fix\n');
+    expect(await page.evaluate(() => completedChallenges['patch-stored-xss'])).toBeUndefined();
+
+    // Load Starter restores the vulnerable file.
+    await page.locator('#loadStarterBtn').click();
+    await expect.poll(() => page.evaluate(() => getMockFile('patch-stored-xss/comments.js')))
+      .toContain('VULNERABLE');
+    await expect.poll(() => page.evaluate(() => window.__cybermindsMonacoEditor.getValue()))
+      .toContain('VULNERABLE');
+
+    // A passing run marks the challenge complete in local progress.
+    exitCode = 0;
+    await page.locator('#checkSolutionBtn').click();
+    await expect(terminalOutput).toContainText('PASS: challenge checks passed.');
+    expect(await page.evaluate(() => completedChallenges['patch-stored-xss'].passed)).toBe(true);
+  });
+
+  test('fix-the-flaw check reports when the build sandbox is not configured', async ({ page }) => {
+    await useBuildSandbox(page, '');
+    await page.goto('/HTML/terminal/index.html?challenge=patch-sql-injection');
+    await waitForMockReady(page);
+    await expect.poll(() => page.evaluate(() => activeEditorFile.path)).toBe('patch-sql-injection/UserSearch.java');
+    await page.locator('#checkSolutionBtn').click();
+    await expect(page.locator('#terminal')).toContainText('build sandbox is not configured');
+    await expect(page.locator('#terminal')).not.toContainText('PASS: challenge checks passed.');
+    await page.evaluate(() => handleMockTerminalInput('pwd\r'));
+    await expect(page.locator('#terminal')).toContainText('/workspace');
+  });
+
   test('node runs workspace JavaScript from the shell and editor', async ({ page }) => {
     await page.goto('/HTML/terminal/index.html?challenge=web-recon');
     await waitForMockReady(page);

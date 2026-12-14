@@ -137,7 +137,10 @@ function runCase(label, challenge, submission, wantPass) {
 }
 
 function main() {
-  const { challengeCatalog, challengeOrder } = loadCatalog();
+  const { challengeCatalog, challengeOrder: catalogOrder } = loadCatalog();
+  // "Fix the flaw" challenges run their own test suites and are verified by
+  // scripts/patch-challenge-tests.js with Java, Go and Node, not here.
+  const challengeOrder = catalogOrder.filter((id) => !challengeCatalog[id].patch);
   const missing = challengeOrder.filter((id) => !cases[id]);
   const extra = Object.keys(cases).filter((id) => !challengeOrder.includes(id));
   if (missing.length || extra.length) {

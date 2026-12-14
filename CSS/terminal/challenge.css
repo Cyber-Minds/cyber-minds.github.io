@@ -156,6 +156,17 @@
   line-height: 1.45;
 }
 
+.challenge-course {
+  font-size: 13px;
+  color: var(--fg2);
+  line-height: 1.45;
+}
+
+.challenge-course a {
+  color: var(--green);
+  text-decoration: underline;
+}
+
 .challenge-steps {
   border: 1px solid var(--bg2);
   background: var(--bg1);

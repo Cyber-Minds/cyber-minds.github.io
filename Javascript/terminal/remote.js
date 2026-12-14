@@ -163,6 +163,11 @@ async function postRemoteCommand(base, line, signal) {
   return { response, result };
 }
 
+/**
+ * Runs one command line in the sandbox and prints its output. Resolves with
+ * the Worker's result ({ exitCode, timedOut, ... }) when the command ran, or
+ * undefined when it did not (not configured, unreachable, error, Ctrl+C).
+ */
 async function runRemoteCommand(line) {
   const base = getRemoteRuntimeUrl();
   if (!base) {
@@ -250,4 +255,5 @@ async function runRemoteCommand(line) {
     remoteRuntime.packagesInstalled = true;
   }
   syncWorkspaceFiles();
+  return result;
 }
