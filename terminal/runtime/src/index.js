@@ -1,5 +1,12 @@
 import { Container, getContainer } from '@cloudflare/containers';
-import { MAX_BODY_BYTES, corsHeaders, isOriginAllowed, parseAllowedOrigins, validateExecBody } from './policy.js';
+import {
+  MAX_BODY_BYTES,
+  corsHeaders,
+  isOriginAllowed,
+  isUnstartedContainerReply,
+  parseAllowedOrigins,
+  validateExecBody,
+} from './policy.js';
 
 /** One sandbox per learner session; sleeps after 3 minutes without commands. */
 export class SandboxContainer extends Container {
@@ -65,8 +72,12 @@ export default {
       );
       const payload = await upstream.text();
       if (!upstream.headers.get('Content-Type')?.includes('application/json')) {
-        // Platform errors (for example a container still provisioning) are plain text.
-        return json(503, { error: 'sandbox is starting, try again in a few seconds' }, cors);
+        // Platform errors are plain text. The terminal retries only the
+        // "sandbox is starting" reply, so send it only if nothing ran.
+        if (isUnstartedContainerReply(upstream.status, payload)) {
+          return json(503, { error: 'sandbox is starting, try again in a few seconds' }, cors);
+        }
+        return json(502, { error: 'the sandbox stopped unexpectedly; your command may have partly run' }, cors);
       }
       return new Response(payload, {
         status: upstream.status,
