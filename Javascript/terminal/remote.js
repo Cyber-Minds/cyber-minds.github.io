@@ -9,10 +9,16 @@ const REMOTE_COMMANDS = new Set([
   'java', 'javac', 'jar', 'go', 'gofmt', 'npm', 'npx', 'pnpm', 'yarn', 'corepack',
 ]);
 const REMOTE_TIMEOUT_MS = 120000;
+// Waits before each retry of a 503 "sandbox is starting" reply. A cold
+// rollout or a full pool (3 containers) usually clears within ~20 seconds.
+const REMOTE_RETRY_DELAYS_MS = [2000, 4000, 8000, 8000];
 const remoteRuntime = {
   sessionId: '',
   announced: false,
   packagesInstalled: false,
+  retryDelaysMs: REMOTE_RETRY_DELAYS_MS,
+  // { controller } while a command is in flight, so Ctrl+C can abort it.
+  active: null,
 };
 
 function getRemoteRuntimeUrl() {
@@ -71,6 +77,92 @@ function collectRemoteFiles() {
   return files;
 }
 
+/**
+ * Rewrites one dim status line in place with the elapsed time, so learners
+ * can see a slow Java, Go or npm command is still going.
+ */
+function startRemoteProgress(label) {
+  const startedAt = Date.now();
+  let text = label;
+  const render = () => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    mockWrite(`\r\x1b[2K\x1b[2m${text} ${seconds}s  (Ctrl+C stops waiting)\x1b[0m`);
+  };
+  render();
+  const timer = setInterval(render, 1000);
+  return {
+    update(nextText) {
+      text = nextText;
+      render();
+    },
+    stop() {
+      clearInterval(timer);
+      mockWrite('\r\x1b[2K');
+    },
+  };
+}
+
+/** Resolves after `ms`, or early with false when the signal aborts. */
+function waitForRetry(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Ctrl+C while a sandbox command is in flight. Returns true when there was
+ * one to stop, so the shell knows the keypress was handled.
+ */
+function cancelRemoteCommand() {
+  if (!remoteRuntime.active) return false;
+  remoteRuntime.active.controller.abort();
+  return true;
+}
+
+/**
+ * The Worker answers 503 "sandbox is starting" only when the container never
+ * took the request, so the command did not run and is safe to send again.
+ * Every other failure may have run it and is never retried.
+ */
+function isSandboxStarting(response, result) {
+  return response.status === 503 && Boolean(result) && /sandbox is starting/i.test(String(result.error || ''));
+}
+
+async function postRemoteCommand(base, line, signal) {
+  const response = await fetch(`${base}/v1/exec`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: getRemoteSessionId(),
+      command: line,
+      files: collectRemoteFiles(),
+      timeoutMs: REMOTE_TIMEOUT_MS,
+    }),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal,
+  });
+  let result = null;
+  try {
+    result = await response.json();
+  } catch {
+    result = null;
+  }
+  return { response, result };
+}
+
 async function runRemoteCommand(line) {
   const base = getRemoteRuntimeUrl();
   if (!base) {
@@ -82,30 +174,61 @@ async function runRemoteCommand(line) {
     mockWriteLine('\x1b[2mStarting your build sandbox...\x1b[0m');
   }
 
+  const controller = new AbortController();
+  const active = { controller };
+  remoteRuntime.active = active;
+  const commandName = String(line).trim().split(/\s+/)[0];
+  const progress = startRemoteProgress(`Running ${commandName}...`);
+  const delays = remoteRuntime.retryDelaysMs;
   let response;
+  let result = null;
+  let stoppedWhile = '';
+
   try {
-    response = await fetch(`${base}/v1/exec`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: getRemoteSessionId(),
-        command: line,
-        files: collectRemoteFiles(),
-        timeoutMs: REMOTE_TIMEOUT_MS,
-      }),
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-  } catch {
-    mockWriteLine('bash: the build sandbox is unreachable. Check your connection and try again.');
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        ({ response, result } = await postRemoteCommand(base, line, controller.signal));
+      } catch {
+        if (controller.signal.aborted) {
+          stoppedWhile = 'running';
+          break;
+        }
+        progress.stop();
+        mockWriteLine('bash: the build sandbox is unreachable. Check your connection and try again.');
+        return;
+      }
+      if (!isSandboxStarting(response, result) || attempt >= delays.length) break;
+
+      const delay = delays[attempt];
+      progress.update(`Sandbox is starting, retrying in ${Math.round(delay / 1000)}s (retry ${attempt + 1} of ${delays.length})...`);
+      // eslint-disable-next-line no-await-in-loop
+      const waited = await waitForRetry(delay, controller.signal);
+      if (!waited) {
+        stoppedWhile = 'waiting';
+        break;
+      }
+      progress.update(`Running ${commandName}...`);
+    }
+  } finally {
+    if (remoteRuntime.active === active) remoteRuntime.active = null;
+  }
+  progress.stop();
+
+  if (stoppedWhile === 'waiting') {
+    mockWriteLine('^C');
+    mockWriteLine('Stopped waiting for the build sandbox. The command was not run.');
+    return;
+  }
+  if (stoppedWhile === 'running') {
+    mockWriteLine('^C');
+    mockWriteLine('Stopped waiting. The command may still finish in the sandbox, but its output and files will not be copied back.');
     return;
   }
 
-  let result = null;
-  try {
-    result = await response.json();
-  } catch {
-    result = null;
+  if (isSandboxStarting(response, result)) {
+    mockWriteLine(`bash: the build sandbox is still starting after ${delays.length + 1} tries. The command was not run. Wait a minute, then run it again.`);
+    return;
   }
   if (!response.ok || !result) {
     const reason = (result && result.error) || `status ${response.status}`;
