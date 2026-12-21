@@ -196,7 +196,9 @@
           ? Math.max(0, Math.min(references.length - 1, saved.step))
           : 0;
         state.guided = saved.guided && typeof saved.guided === 'object' ? saved.guided : {};
-        state.open = Array.isArray(saved.open) ? saved.open : [];
+        state.open = Array.isArray(saved.open)
+          ? saved.open.filter((entry) => entry && byId[entry.reference] && strideNames[entry.stride])
+          : [];
         state.draft = saved.draft && typeof saved.draft === 'object' ? saved.draft : {};
         state.openDraft =
           saved.openDraft && typeof saved.openDraft === 'object' ? saved.openDraft : {};
