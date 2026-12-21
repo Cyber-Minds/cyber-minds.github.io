@@ -10,9 +10,10 @@
     {
       "class_name": "SandboxContainer",
       "image": "./Dockerfile",
-      // The default "lite" size is 1/16 vCPU, far too slow for javac and go build.
-      "instance_type": "standard-2",
-      "max_instances": 3,
+      // Memory is billed for as long as a container is awake, so it sets the cost. basic is
+      // 1 GiB (standard-2 was 6 GiB). "lite" (1/16 vCPU) is too slow for javac and go build.
+      "instance_type": "basic",
+      "max_instances": 1,
       "name": "cyberminds-terminal-sandbox"
     }
   ],
