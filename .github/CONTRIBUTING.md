@@ -78,16 +78,6 @@ Security update handling and exception path:
   - Temporary mitigations
   - Target remediation date and accountable owner
 
-## Weekly Async Status Cadence
-
-- Source of truth: recurring GitHub issue posted every Friday at `17:00 UTC` by `github-actions[bot]`.
-- Required sections in every update:
-  - `Blockers`
-  - `Completed Work`
-  - `Next-Week Priorities`
-- Team norm: ad hoc Slack status pings should be replaced by the weekly status issue unless there is an incident.
-- Ownership: Maintainers are responsible for ensuring the weekly status issue is posted and updated.
-
 ## Pull Request Process
 
 1. Fork the repository and create a new branch for your feature
