@@ -197,7 +197,9 @@
           : 0;
         state.guided = saved.guided && typeof saved.guided === 'object' ? saved.guided : {};
         state.open = Array.isArray(saved.open)
-          ? saved.open.filter((entry) => entry && byId[entry.reference] && strideNames[entry.stride])
+          ? saved.open.filter(
+            (entry) => entry && byId[entry.reference] && strideNames[entry.stride],
+          )
           : [];
         state.draft = saved.draft && typeof saved.draft === 'object' ? saved.draft : {};
         state.openDraft =
