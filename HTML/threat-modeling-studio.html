@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Practice defensive threat modeling with STRIDE in a fictional web application."
+    />
+    <title>Threat Modeling Studio | CyberMinds</title>
+    <link rel="stylesheet" href="../CSS/threat-modeling-studio.css" />
+  </head>
+  <body>
+    <header id="site-header"></header>
+    <main class="studio-shell">
+      <section class="studio-hero" aria-labelledby="studioTitle">
+        <p class="eyebrow">Hands-on security design</p>
+        <h1 id="studioTitle">Threat Modeling Studio</h1>
+        <p>
+          Map trust boundaries, reason about STRIDE threats, and choose
+          practical mitigations for a fictional library web app.
+        </p>
+        <p class="privacy-note">
+          Your work stays in this browser on this device. No account or network
+          connection is needed.
+        </p>
+      </section>
+
+      <section class="studio-toolbar" aria-label="Studio controls">
+        <div class="mode-switch" role="group" aria-label="Workspace mode">
+          <button
+            type="button"
+            class="mode-button is-active"
+            data-mode="guided"
+          >
+            Guided first run
+          </button>
+          <button type="button" class="mode-button" data-mode="open">
+            Open-ended
+          </button>
+        </div>
+        <div class="toolbar-actions">
+          <span id="saveStatus" role="status" aria-live="polite">
+            Progress saves on this device
+          </span>
+          <button id="resetProgress" class="quiet-button" type="button">
+            Reset progress
+          </button>
+        </div>
+      </section>
+
+      <div id="storageNotice" class="storage-notice" role="status" hidden></div>
+
+      <section class="scenario-intro" aria-labelledby="scenarioTitle">
+        <div>
+          <p class="eyebrow">Fictional scenario</p>
+          <h2 id="scenarioTitle">Northstar Library</h2>
+          <p>
+            Members reserve books and download receipts. Staff manage catalog
+            records and refunds. The app handles member profiles, orders, and
+            uploaded return labels.
+          </p>
+        </div>
+        <div class="scenario-facts" aria-label="Scenario facts">
+          <span
+            ><strong>Assets</strong> profiles, orders, catalog, audit
+            trail</span
+          >
+          <span
+            ><strong>Actors</strong> members, staff, email and storage
+            providers</span
+          >
+          <span
+            ><strong>Scope</strong> design review only; all data is
+            synthetic</span
+          >
+        </div>
+      </section>
+
+      <section class="model-section" aria-labelledby="modelTitle">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Inspect the architecture</p>
+            <h2 id="modelTitle">System model &amp; trust boundaries</h2>
+          </div>
+          <p>Choose any outlined area with a pointer or keyboard.</p>
+        </div>
+        <div class="model-board">
+          <div class="model-lane actor-lane" aria-label="People and clients">
+            <p class="lane-label">People &amp; clients</p>
+            <button class="model-item" type="button" data-surface="member-api">
+              <span class="item-kind">Actor</span>
+              <strong>Member browser</strong>
+              <span>Untrusted device and user input</span>
+            </button>
+            <button class="model-item" type="button" data-surface="admin-api">
+              <span class="item-kind">Actor</span>
+              <strong>Staff browser</strong>
+              <span>Privileged workflows need stronger checks</span>
+            </button>
+          </div>
+          <div class="model-boundary">
+            <span>Internet / application trust boundary</span>
+          </div>
+          <div
+            class="model-lane service-lane"
+            aria-label="Application services"
+          >
+            <p class="lane-label">Northstar application</p>
+            <button class="model-item" type="button" data-surface="member-api">
+              <span class="item-kind">Service</span>
+              <strong>Web API</strong>
+              <span>Sessions, member requests, authorization</span>
+            </button>
+            <button class="model-item" type="button" data-surface="order-api">
+              <span class="item-kind">Service</span>
+              <strong>Order service</strong>
+              <span>Totals, reservations, refunds</span>
+            </button>
+            <button class="model-item" type="button" data-surface="upload-flow">
+              <span class="item-kind">Service</span>
+              <strong>Document processor</strong>
+              <span>Return-label uploads and processing</span>
+            </button>
+            <button class="model-item" type="button" data-surface="admin-api">
+              <span class="item-kind">Service</span>
+              <strong>Staff console</strong>
+              <span>Catalog administration and role checks</span>
+            </button>
+          </div>
+          <div class="model-boundary">
+            <span>Service / data boundary</span>
+          </div>
+          <div
+            class="model-lane data-lane"
+            aria-label="Data stores and providers"
+          >
+            <p class="lane-label">Data stores &amp; providers</p>
+            <button class="model-item" type="button" data-surface="order-db">
+              <span class="item-kind">Data store</span>
+              <strong>Orders database</strong>
+              <span>Member IDs, reservations, payment references</span>
+            </button>
+            <button class="model-item" type="button" data-surface="audit-store">
+              <span class="item-kind">Data store</span>
+              <strong>Audit store</strong>
+              <span>Refund and staff-change records</span>
+            </button>
+            <button class="model-item" type="button" data-surface="upload-flow">
+              <span class="item-kind">Provider</span>
+              <strong>File storage &amp; email</strong>
+              <span>External services; send only required data</span>
+            </button>
+          </div>
+          <div class="flow-key" aria-label="Key data flows">
+            <span
+              ><b>Flow A</b> Member browser → Web API: session + reservation
+              request</span
+            >
+            <span
+              ><b>Flow B</b> Web API → Order service: item IDs + requested
+              totals</span
+            >
+            <span
+              ><b>Flow C</b> Order service → Audit store: staff refund
+              event</span
+            >
+            <span
+              ><b>Flow D</b> Web API → Orders database: member-scoped order
+              query</span
+            >
+            <span
+              ><b>Flow E</b> Browser → Document processor: return-label
+              upload</span
+            >
+            <span
+              ><b>Flow F</b> Member → Staff console: role-gated admin
+              request</span
+            >
+          </div>
+        </div>
+        <p id="modelSelection" class="model-selection" aria-live="polite">
+          Select an area to focus the model.
+        </p>
+      </section>
+
+      <section
+        id="guidedWorkspace"
+        class="work-section"
+        aria-labelledby="workTitle"
+      >
+        <div class="section-heading work-heading">
+          <div>
+            <p class="eyebrow" id="workEyebrow">Guided first run</p>
+            <h2 id="workTitle">Review one design question at a time</h2>
+          </div>
+          <p id="stepCount" aria-live="polite">Step 1 of 6</p>
+        </div>
+        <div class="work-grid">
+          <article class="prompt-card" aria-live="polite">
+            <p class="eyebrow" id="promptSurface">Member browser → Web API</p>
+            <h3 id="promptTitle" tabindex="-1">
+              A session may be impersonated
+            </h3>
+            <p id="promptDescription"></p>
+            <p class="asset-callout" id="promptAsset"></p>
+            <label for="threatNote">Your threat statement</label>
+            <textarea
+              id="threatNote"
+              rows="3"
+              minlength="12"
+              placeholder="Describe what could go wrong and what could be affected."
+            ></textarea>
+          </article>
+
+          <form id="threatForm" class="answer-card">
+            <label for="strideChoice">STRIDE classification</label>
+            <select id="strideChoice" required>
+              <option value="">Choose a category</option>
+              <option value="S">
+                Spoofing — pretending to be another identity
+              </option>
+              <option value="T">Tampering — changing data or behavior</option>
+              <option value="R">
+                Repudiation — denying an action without evidence
+              </option>
+              <option value="I">
+                Information Disclosure — exposing protected data
+              </option>
+              <option value="D">
+                Denial of Service — reducing availability
+              </option>
+              <option value="E">
+                Elevation of Privilege — gaining unauthorized authority
+              </option>
+            </select>
+
+            <div class="choice-row">
+              <label>
+                Impact
+                <select id="impactChoice" required>
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+              <label>
+                Likelihood
+                <select id="likelihoodChoice" required>
+                  <option value="unlikely">Unlikely</option>
+                  <option value="possible" selected>Possible</option>
+                  <option value="likely">Likely</option>
+                </select>
+              </label>
+            </div>
+
+            <label for="mitigationChoice">Choose a mitigation</label>
+            <select id="mitigationChoice" required>
+              <option value="">Choose a control</option>
+            </select>
+            <button id="checkThreat" class="primary-button" type="submit">
+              Check this threat
+            </button>
+            <div
+              id="feedback"
+              class="feedback"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></div>
+            <button
+              id="nextThreat"
+              class="secondary-button"
+              type="button"
+              hidden
+            >
+              Next scenario
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section
+        id="openWorkspace"
+        class="work-section"
+        aria-labelledby="openTitle"
+        hidden
+      >
+        <div class="section-heading work-heading">
+          <div>
+            <p class="eyebrow">Open-ended mode</p>
+            <h2 id="openTitle">Annotate any part of the model</h2>
+          </div>
+          <p>
+            Each annotation is reviewed against the selected reference lens.
+          </p>
+        </div>
+        <div class="open-reference">
+          <label for="referenceChoice"
+            >Reference scenario to compare against</label
+          >
+          <select id="referenceChoice"></select>
+        </div>
+        <p id="openReferenceDescription" class="open-reference-copy"></p>
+        <form id="openThreatForm" class="open-form">
+          <label for="openThreatTitle">Threat name</label>
+          <input
+            id="openThreatTitle"
+            maxlength="100"
+            required
+            placeholder="e.g. Unverified member identity"
+          />
+          <label for="openThreatNote"
+            >What could happen and what is at risk?</label
+          >
+          <textarea
+            id="openThreatNote"
+            rows="3"
+            minlength="12"
+            required
+          ></textarea>
+          <div class="open-choice-grid">
+            <label>
+              STRIDE classification
+              <select id="openStride" required>
+                <option value="">Choose a category</option>
+                <option value="S">Spoofing</option>
+                <option value="T">Tampering</option>
+                <option value="R">Repudiation</option>
+                <option value="I">Information Disclosure</option>
+                <option value="D">Denial of Service</option>
+                <option value="E">Elevation of Privilege</option>
+              </select>
+            </label>
+            <label>
+              Impact
+              <select id="openImpact">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </label>
+            <label>
+              Likelihood
+              <select id="openLikelihood">
+                <option value="unlikely">Unlikely</option>
+                <option value="possible" selected>Possible</option>
+                <option value="likely">Likely</option>
+              </select>
+            </label>
+          </div>
+          <label for="openMitigation">Mitigation</label>
+          <select id="openMitigation" required>
+            <option value="">Choose a control</option>
+          </select>
+          <button class="primary-button" type="submit">
+            Review annotation
+          </button>
+          <div
+            id="openFeedback"
+            class="feedback"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></div>
+        </form>
+        <div class="annotation-list">
+          <h3>Your annotations</h3>
+          <p id="annotationEmpty">No open-ended annotations yet.</p>
+          <ol id="annotationList"></ol>
+        </div>
+      </section>
+
+      <section
+        id="completionSummary"
+        class="summary-section"
+        aria-labelledby="summaryTitle"
+        hidden
+      >
+        <p class="eyebrow">Scenario complete</p>
+        <h2 id="summaryTitle">Your risk review</h2>
+        <p id="summaryLead"></p>
+        <div class="summary-metrics" id="summaryMetrics"></div>
+        <div class="summary-columns">
+          <div>
+            <h3>Prioritized risks</h3>
+            <ol id="prioritizedRisks"></ol>
+          </div>
+          <div>
+            <h3>Remaining risks to revisit</h3>
+            <ul id="remainingRisks"></ul>
+          </div>
+        </div>
+        <button id="reviewAgain" class="secondary-button" type="button">
+          Review the model again
+        </button>
+      </section>
+    </main>
+    <footer class="studio-footer">
+      <a href="course_Contents.html">Back to the course catalog</a>
+      <span>Fictional scenario · Defensive learning · Local progress only</span>
+    </footer>
+    <script src="../Javascript/header.js"></script>
+    <script src="../Javascript/threat-modeling-studio.js"></script>
+  </body>
+</html>
