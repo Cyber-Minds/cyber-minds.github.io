@@ -22,7 +22,7 @@ async function assertCoursePage(page, path) {
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto(path, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#cmh-main-nav a')).toHaveCount(7);
+  await expect(page.locator('#cmh-main-nav a')).toHaveCount(8);
 
   const layout = await page.evaluate(() => {
     const toggle = document.querySelector('#cmh-menu-toggle');

@@ -670,6 +670,13 @@ function finishMockCommand() {
 
 function handleMockTerminalInput(data) {
   if (commandRunning) {
+    // Ctrl+C stops waiting on a build sandbox command and, as in bash,
+    // drops anything typed ahead of it. Other keys queue for the next prompt.
+    const interrupt = data.lastIndexOf('\u0003');
+    if (interrupt !== -1 && typeof cancelRemoteCommand === 'function' && cancelRemoteCommand()) {
+      queuedTerminalInput = data.slice(interrupt + 1);
+      return;
+    }
     queuedTerminalInput += data;
     return;
   }

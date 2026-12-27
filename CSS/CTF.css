@@ -101,6 +101,15 @@ header {
   }
 }
 
+.section-title {
+  margin: 2.5rem 0 1rem;
+  text-align: center;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 2.5em;
+  font-weight: 700;
+  color: #ffffff;
+}
+
 section {
   display: flex;
   flex-wrap: wrap;

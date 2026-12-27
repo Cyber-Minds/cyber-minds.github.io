@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOriginAllowed, parseAllowedOrigins, validateExecBody } from '../src/policy.js';
+import { isOriginAllowed, isUnstartedContainerReply, parseAllowedOrigins, validateExecBody } from '../src/policy.js';
 
 const session = 'abcdefghijklmnop1234';
 
@@ -31,4 +31,12 @@ test('validates exec bodies', () => {
 test('clamps timeouts', () => {
   assert.equal(validateExecBody({ sessionId: session, command: 'ls', timeoutMs: 9e9 }).value.timeoutMs, 120000);
   assert.equal(validateExecBody({ sessionId: session, command: 'ls', timeoutMs: 5 }).value.timeoutMs, 1000);
+});
+
+test('only replies from before the container got the request count as unstarted', () => {
+  assert.equal(isUnstartedContainerReply(503, 'There is no Container instance available at this time.'), true);
+  assert.equal(isUnstartedContainerReply(500, 'Failed to start container: boom'), true);
+  assert.equal(isUnstartedContainerReply(429, 'rate limited'), true);
+  assert.equal(isUnstartedContainerReply(500, 'Container suddenly disconnected, try again'), false);
+  assert.equal(isUnstartedContainerReply(500, 'Error proxying request to container: boom'), false);
 });

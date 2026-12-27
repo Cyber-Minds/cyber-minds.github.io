@@ -64,3 +64,14 @@ export function validateExecBody(body) {
   const timeoutMs = Math.min(Math.max(Number(body.timeoutMs) || 60000, 1000), MAX_TIMEOUT_MS);
   return { ok: true, value: { sessionId: body.sessionId, command: body.command, files, timeoutMs } };
 }
+
+/**
+ * True only for replies @cloudflare/containers sends before the request
+ * reaches the container, so the command cannot have run. Anything else is
+ * treated as possibly run and must not be retried.
+ */
+export function isUnstartedContainerReply(status, body) {
+  if (status === 429) return true;
+  if (status === 503) return body.startsWith('There is no Container instance available');
+  return status === 500 && body.startsWith('Failed to start container:');
+}

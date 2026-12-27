@@ -12,6 +12,7 @@
     { label: 'Mission', href: 'HTML/mission.html' },
     { label: 'Live Help', href: 'HTML/LiveHelp.html' },
     { label: 'Courses', href: 'HTML/course_Contents.html' },
+    { label: 'Threat Modeling', href: 'HTML/threat-modeling-studio.html' },
     { label: 'Our Team', href: 'HTML/ourTeam.html' },
     { label: 'CTF', href: 'HTML/CTF.html' }
   ]);

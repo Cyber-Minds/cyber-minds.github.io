@@ -49,6 +49,11 @@ const ANSWER_TOKENS = {
     'arn:aws:s3:::',
     'arn:aws:logs:',
   ],
+  // Fix-the-flaw challenges have no answer value; these are the lines of the
+  // reference fixes in scripts/patch-challenge-fixes/ that would solve them.
+  'patch-sql-injection': ['WHERE username = ?', 'setString(1, username)'],
+  'patch-path-traversal': ['strings.HasPrefix(rel', 'filepath.IsAbs(name)'],
+  'patch-stored-xss': ["url.protocol === 'https:'", "'&': '&amp;'"],
 };
 
 /**

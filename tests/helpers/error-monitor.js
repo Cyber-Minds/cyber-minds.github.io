@@ -33,6 +33,10 @@ const ALLOWED_CONSOLE_EXCEPTIONS = [
   {
     pattern: /status of 429|Too Many Requests/i,
     reason: 'Expected rate-limit error handled gracefully by build sandbox error tests.'
+  },
+  {
+    pattern: /status of 503|Service Unavailable/i,
+    reason: 'Expected "sandbox is starting" replies exercised by the build sandbox retry tests.'
   }
 ];
 
