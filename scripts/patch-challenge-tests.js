@@ -11,6 +11,9 @@
  *   2. with the reference fix from scripts/patch-challenge-fixes/<id>/ copied
  *      over it, every test must pass.
  *
+ * A reference fix may end in .fixed (UserSearch.java.fixed), which is dropped
+ * when it is copied. Java fixes need it: see docs/CODEQL.md.
+ *
  * This proves each starter really is vulnerable, each challenge is solvable,
  * and the tests tell the two apart. It needs java/javac 17+, go and node on
  * PATH and no network.
@@ -54,6 +57,11 @@ function listFiles(dir) {
     .sort();
 }
 
+/** The challenge file a reference fix replaces. */
+function fixTarget(name) {
+  return name.replace(/\.fixed$/, '');
+}
+
 function runTests(workspace, patch) {
   const result = spawnSync('bash', ['-c', `cd ${patch.dir} && ${patch.testCommand}`], {
     cwd: workspace,
@@ -86,7 +94,7 @@ function checkChallenge(id, challenge) {
   }
   const fixes = fs.existsSync(fixDir) ? listFiles(fixDir) : [];
   if (!fixes.length) throw new Error(`${id}: no reference fix in scripts/patch-challenge-fixes/${id}/`);
-  const strays = fixes.filter((name) => !patch.files.includes(name));
+  const strays = fixes.filter((name) => !patch.files.includes(fixTarget(name)));
   if (strays.length) throw new Error(`${id}: reference fix has files the challenge does not: ${strays}`);
 
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), `${id}-`));
@@ -106,7 +114,9 @@ function checkChallenge(id, challenge) {
     }
     console.log(`ok ! ${id}: starter fails a security test`);
 
-    fixes.forEach((name) => fs.copyFileSync(path.join(fixDir, name), path.join(target, name)));
+    fixes.forEach((name) => {
+      fs.copyFileSync(path.join(fixDir, name), path.join(target, fixTarget(name)));
+    });
     const fixed = runTests(workspace, patch);
     if (fixed.status !== 0) {
       throw new Error(`${id}: the reference fix did not pass every test\n${indent(fixed.output)}`);
