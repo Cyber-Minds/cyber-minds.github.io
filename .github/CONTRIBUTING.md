@@ -82,7 +82,7 @@ Security update handling and exception path:
 
 1. Fork the repository and create a new branch for your feature
 2. Update documentation if needed
-3. Test your changes thoroughly
+3. Merge the latest `main` into your branch and test your changes thoroughly (old branches can fail `Analyze (java-kotlin)`; see [docs/CODEQL.md](../docs/CODEQL.md))
 4. Request review from maintainers
 5. Address any feedback promptly
 

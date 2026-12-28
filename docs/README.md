@@ -95,6 +95,11 @@ This folder contains security and deployment documentation for CyberMinds.
 
 ---
 
+### [`CODEQL.md`](CODEQL.md) - CodeQL Scanning
+**Purpose:** Explain how the `Analyze (...)` checks are set up, what Java is scanned, and how to fix a failing Java scan
+
+---
+
 ### [`ANALYTICS.md`](ANALYTICS.md) - Analytics Implementation
 **Purpose:** Details on how analytics is implemented and privacy-preserved
 

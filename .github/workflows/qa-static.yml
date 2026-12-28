@@ -12,6 +12,7 @@ on:
       - 'Javascript/**'
       - 'Images/**'
       - 'scripts/**'
+      - 'challenges/**'
       - 'package.json'
       - '.github/workflows/qa-static.yml'
   pull_request:
@@ -21,6 +22,7 @@ on:
       - 'Javascript/**'
       - 'Images/**'
       - 'scripts/**'
+      - 'challenges/**'
       - 'package.json'
       - '.github/workflows/qa-static.yml'
 
