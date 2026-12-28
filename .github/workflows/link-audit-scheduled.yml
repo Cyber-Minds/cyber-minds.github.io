@@ -3,9 +3,9 @@
 # pull request. Runs on a schedule so renamed/removed assets that break an
 # *unchanged* page still get caught, and publishes a report as a CI artifact.
 #
-# This workflow intentionally is not a required PR status check -- see
-# qa-static.yml for the PR-time, changed-files-only check. This one is the
-# safety net for cross-file drift the PR check structurally cannot see.
+# This workflow intentionally is not a required PR status check. qa-static.yml
+# runs the same link audit on pull requests; this one also catches changes that
+# did not trigger it, and runs the full content freshness check.
 
 name: Scheduled Link and Asset Audit
 
@@ -32,7 +32,7 @@ jobs:
           node-version: '20'
 
       - name: Run full-corpus link and asset audit
-        run: node scripts/link-audit.js
+        run: npm run qa:links
 
       - name: Run full-corpus content freshness check
         if: always()

@@ -22,6 +22,8 @@ const reportTextPath = path.resolve(
   option('--report-text') || path.join(repoRoot, 'reports', 'link-audit.txt')
 );
 const changedFrom = option('--changed-from');
+// The repo's own gate: the baseline reached zero in #238 and must stay there.
+const requireEmptyBaseline = hasFlag('--require-empty-baseline');
 const writeBaselineMode = hasFlag('--write-baseline');
 const mode = changedFrom ? 'changed' : 'full';
 
@@ -416,6 +418,14 @@ function main() {
     lines.push('');
   }
 
+  if (requireEmptyBaseline && baseline.entries.length) {
+    lines.push(`Baseline must stay empty; fix these links instead: ${baseline.entries.length}`);
+    for (const e of baseline.entries) {
+      lines.push(`  ${e.file} [${e.type}] "${e.target}"`);
+    }
+    lines.push('');
+  }
+
   if (invalidBaselineEntries.length) {
     lines.push(`Invalid baseline entries (owner/note required): ${invalidBaselineEntries.length}`);
     for (const e of invalidBaselineEntries) {
@@ -483,7 +493,8 @@ function main() {
     newBroken.length ||
     invalidIgnoreFindings.length ||
     addedBaselineEntries.length ||
-    invalidBaselineEntries.length
+    invalidBaselineEntries.length ||
+    (requireEmptyBaseline && baseline.entries.length)
   ) {
     process.exitCode = 1;
   }

@@ -276,6 +276,36 @@ test('a changed file cannot add its broken reference to the baseline to pass', (
   cleanup(root);
 });
 
+test('--require-empty-baseline fails on any entry, even an owned one', () => {
+  const entry = {
+    file: 'index.html',
+    type: 'href',
+    target: 'missing.html',
+    owner: 'frontend-team',
+    note: 'Existing reviewed debt',
+  };
+  const root = makeRepo({
+    'index.html': '<title>Home</title><a href="missing.html">Missing</a>',
+    'scripts/link-baseline.json': JSON.stringify({ entries: [entry] }),
+  });
+  assert.equal(run(root).status, 0);
+  const strict = run(root, ['--require-empty-baseline']);
+  assert.equal(strict.status, 1);
+  assert.match(strict.stdout, /Baseline must stay empty/);
+  cleanup(root);
+});
+
+test('--require-empty-baseline passes with an empty or missing baseline', () => {
+  const root = makeRepo({
+    'index.html': '<title>Home</title>',
+    'scripts/link-baseline.json': JSON.stringify({ entries: [] }),
+  });
+  assert.equal(run(root, ['--require-empty-baseline']).status, 0);
+  fs.rmSync(path.join(root, 'scripts', 'link-baseline.json'));
+  assert.equal(run(root, ['--require-empty-baseline']).status, 0);
+  cleanup(root);
+});
+
 test('rejects an unowned baseline entry', () => {
   const root = makeRepo({
     'index.html': '<title>Home</title><a href="missing.html">Broken</a>',
