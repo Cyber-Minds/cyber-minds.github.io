@@ -38,14 +38,12 @@ recorded for visibility only, never validated.
 ## Running it
 
 ```bash
-# Full corpus (every learner HTML page) — same thing the scheduled workflow runs
-node scripts/link-audit.js
+# Every learner HTML page, with no baseline entries allowed. PRs and the
+# scheduled workflow both run this.
+npm run qa:links
 
-# Only files changed since some git ref — same thing the PR check runs
+# Only files changed since some git ref, for a quick local check
 node scripts/link-audit.js --changed-from origin/main
-
-# (Re)generate the baseline from the current full-corpus scan
-node scripts/link-audit.js --write-baseline
 ```
 
 Reports are written to `reports/link-audit.json` and `reports/link-audit.txt`.
@@ -56,7 +54,7 @@ are not copied into CI artifacts.
 
 | Class | Meaning | Fails the gate? |
 |---|---|---|
-| `broken-local` | Local reference does not resolve to a file in the repo | Yes, unless in the baseline |
+| `broken-local` | Local reference does not resolve to a file in the repo | Yes |
 | `invalid-ignore-directive` | `data-qa-ignore-link` present with no reason text | Always yes — cannot be baselined |
 | `ignored` | `data-qa-ignore-link="reason"` present, excluded intentionally | No |
 | `runtime-generated` | Target contains `&#123;&#123;` or `${` (template syntax) | No |
@@ -65,30 +63,13 @@ are not copied into CI artifacts.
 
 ## The baseline (`scripts/link-baseline.json`)
 
-Existing broken links are tracked explicitly in `scripts/link-baseline.json`,
-one entry per `(file, type, target)`. Baselined findings are visible in
-every report but do not fail the build. Anything **not** in the baseline
-that is broken **does** fail the build — that's what actually catches new
-drift.
+The baseline is empty and has to stay that way. It used to list known broken
+links that did not fail the build; the last ones were cleared in #238.
 
-Each entry must have a real `owner` and a short `note` (a ticket link is
-ideal). `--write-baseline` will happily generate the file for you from a
-full scan, but it fills `owner: "TODO"` — **someone has to replace every
-`TODO` with a real owner before that baseline is merged.** An
-auto-generated, un-owned baseline is not a reviewed baseline.
-
-Removing a fixed entry from the baseline is expected and encouraged — the
-scheduled full-corpus report lists any baseline entry that no longer
-reproduces (`staleBaselineEntries`) as a reminder to clean it up.
-
-**Do not add entries to the baseline to make a change pass CI.** The
-baseline is for pre-existing, owned, tracked debt — not a way to silence a
-new broken link you just introduced. If you introduce a new one, fix it or
-route it through the ignore directive below (with a real reason).
-
-On pull requests, the audit compares against the base branch's baseline and
-fails if the change adds a baseline entry. Baseline growth requires a separate
-reviewed change; it cannot silently suppress a new broken reference.
+`npm run qa:links` passes `--require-empty-baseline`, so CI fails on any
+broken link and on any entry added to the baseline. If a link breaks, fix it
+or remove it. If a reference is broken on purpose, use the ignore directive
+below with a real reason.
 
 ## Published course navigation contract
 

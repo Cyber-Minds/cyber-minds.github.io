@@ -18,7 +18,7 @@
     "test:smoke:ui": "playwright test --project=chromium --ui",
     "test:terminal-accessibility": "playwright test --project=chromium tests/terminal-accessibility.spec.js",
     "test:patch-challenges": "node scripts/patch-challenge-tests.js",
-    "qa:links": "node scripts/link-audit.js",
+    "qa:links": "node scripts/link-audit.js --require-empty-baseline",
     "qa:links:baseline": "node scripts/link-audit.js --write-baseline",
     "qa:image-budget": "node scripts/image-budget-audit.js",
     "qa:course-navigation": "node scripts/course-navigation-contract.js"
